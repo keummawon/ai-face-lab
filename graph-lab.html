@@ -1,0 +1,775 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 학습 실험실</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: a lab notebook. The graph-paper chart is the bench; numbered step cards (prepare → train → predict) sit beside it, the experiment log sits below. */
+:root{
+  --bg:#EDF1F5; --surface:#FFFFFF; --sunk:#F5F8FA; --ink:#16212C; --muted:#5A6A78;
+  --line:#D5DEE6; --grid:#E7EDF2; --grid-strong:#CBD7E1;
+  --pos:#DB4A30; --neg:#11817B; --accent:#2B57E6; --accent-ink:#FFFFFF;
+  --hl:#FFE27A; --hl-ink:#3A2E00; --warn:#B7791F;
+  --font-display:'Do Hyeon','IBM Plex Sans KR','Malgun Gothic',system-ui,sans-serif;
+  --font-body:'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E151C; --surface:#16202A; --sunk:#111A22; --ink:#E3EBF2; --muted:#93A3B1;
+  --line:#283746; --grid:#1B2732; --grid-strong:#2B3B4A;
+  --pos:#FF7A5E; --neg:#3CC5BB; --accent:#7F9CFF; --accent-ink:#0A1120;
+  --hl:#574812; --hl-ink:#FFEBA6; --warn:#F0B755; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E151C; --surface:#16202A; --sunk:#111A22; --ink:#E3EBF2; --muted:#93A3B1;
+  --line:#283746; --grid:#1B2732; --grid-strong:#2B3B4A;
+  --pos:#FF7A5E; --neg:#3CC5BB; --accent:#7F9CFF; --accent-ink:#0A1120;
+  --hl:#574812; --hl-ink:#FFEBA6; --warn:#F0B755; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+h1,h2,h3{font-family:var(--font-display);font-weight:400;margin:0;text-wrap:balance;letter-spacing:.01em}
+p{margin:0}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+mark{background:var(--hl);color:var(--hl-ink);padding:0 .2em;border-radius:3px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* header */
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:end}
+.eyebrow{font-size:12.5px;letter-spacing:.08em;color:var(--muted);font-weight:500}
+.top h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin-top:6px}
+.top .lead{color:var(--muted);margin-top:10px;max-width:58ch}
+.define{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.define .k{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.define .eq{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--sunk);white-space:nowrap}
+
+/* scenario tabs */
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tab{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 16px;cursor:pointer;font-weight:500;display:flex;gap:8px;align-items:center}
+.tab small{color:var(--muted);font-weight:400}
+.tab[aria-selected="true"]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.tab[aria-selected="true"] small{color:inherit;opacity:.75}
+
+/* lab grid */
+.lab{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.board{display:flex;flex-direction:column;gap:12px;position:sticky;top:max(12px,env(safe-area-inset-top,0px))}
+.board-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.board-head h2{font-size:28px}
+.board-head .sub{color:var(--muted);font-size:13.5px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend svg{width:16px;height:16px;flex:none}
+.canvas-wrap{position:relative;width:100%}
+#chart{display:block;width:100%;height:auto;border-radius:10px;cursor:crosshair;touch-action:manipulation}
+.board-foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.seg{flex-wrap:wrap;display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px;background:var(--sunk);align-items:center}
+.seg .lbl{font-size:12.5px;color:var(--muted);padding:0 8px 0 6px}
+.seg button{white-space:nowrap;border:0;background:transparent;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px;display:inline-flex;gap:5px;align-items:center}
+.seg button[aria-pressed="true"]{background:var(--surface);box-shadow:0 0 0 1px var(--line);font-weight:700}
+.readout{font-size:12.5px;color:var(--muted);min-height:1.6em}
+.toggles{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+.toggles label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+input[type=checkbox],input[type=range]{accent-color:var(--accent)}
+
+/* steps */
+.steps{display:flex;flex-direction:column;gap:14px}
+.step{display:flex;flex-direction:column;gap:12px}
+.step-h{display:flex;gap:10px;align-items:center}
+.num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg);font-family:var(--font-mono);font-weight:600;font-size:14px}
+.step-h h3{font-size:22px;line-height:1.1}
+.step-h p{font-size:12.5px;color:var(--muted);line-height:1.35}
+.field{display:flex;flex-direction:column;gap:4px}
+.field-top{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.field-top b{font-weight:500}
+.field-top .val{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-weight:600}
+.field input[type=range]{width:100%}
+.hint{font-size:12px;color:var(--muted);line-height:1.45}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;cursor:pointer;line-height:1.45}
+.check input{margin-top:4px}
+.count{display:flex;gap:8px;flex-wrap:wrap;font-size:13px}
+.count .chip{background:var(--surface)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.tbl-wrap{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:5px 10px;text-align:left;white-space:nowrap}
+thead th{position:sticky;top:0;background:var(--sunk);font-weight:500;color:var(--muted);border-bottom:1px solid var(--line);z-index:1}
+thead th .io{display:block;font-size:10.5px;letter-spacing:.06em;color:var(--muted);font-weight:700}
+tbody tr+tr td{border-top:1px solid var(--grid)}
+td.n{color:var(--muted);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.tag{font-size:10.5px;padding:1px 6px;border-radius:4px;margin-left:6px;border:1px solid currentColor}
+.tag.w{color:var(--warn)}
+.tag.u{color:var(--accent)}
+.lab-pos{color:var(--pos);font-weight:700}
+.lab-neg{color:var(--neg);font-weight:700}
+
+.btn{border:0;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--accent-ink);font-size:15px;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.btn:disabled{opacity:.55;cursor:progress}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-weight:500;font-size:13px;border-radius:999px}
+.btn.ghost:disabled{cursor:not-allowed;opacity:.45}
+.train-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.status{font-size:12.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.status.ok{color:var(--neg);border-color:currentColor}
+.status.stale{color:var(--warn);border-color:currentColor}
+.status.run{color:var(--accent);border-color:currentColor}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.metric{background:var(--sunk);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.metric .k{font-size:11.5px;color:var(--muted);line-height:1.3}
+.metric .v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:19px;font-weight:600}
+.spark{width:100%;height:46px;display:block}
+.rule{border:1px dashed var(--grid-strong);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.rule .k{font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.04em}
+.inf{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:4px 10px;align-items:center;font-size:13px}
+.bar{height:8px;border-radius:4px;background:var(--grid);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;transition:width .15s linear}
+
+.predict-out{border-radius:12px;padding:12px 14px;background:var(--sunk);display:flex;flex-direction:column;gap:8px}
+.verdict{font-family:var(--font-display);font-size:26px;line-height:1.15}
+.pbar{height:12px;border-radius:6px;overflow:hidden;display:flex;background:var(--grid)}
+.pbar i{display:block;height:100%}
+.pnums{display:flex;justify-content:space-between;font-size:12.5px;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+
+/* log */
+.log{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+.log h2{font-size:26px}
+.insight{font-size:15px;line-height:1.65}
+.insight .big{font-family:var(--font-mono);font-size:34px;font-weight:600;line-height:1.1;display:block;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+.groups{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.log-tbl td,.log-tbl th{font-size:12.5px}
+.log-tbl tbody tr:first-child td{background:var(--sunk)}
+.empty{color:var(--muted);font-size:13.5px;padding:14px}
+
+/* concepts */
+.concepts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.concept{border-top:3px solid var(--ink);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.concept h3{font-size:19px}
+.concept p{font-size:13.5px;color:var(--muted);line-height:1.55}
+.sec-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-title h2{font-size:26px}
+.sec-title p{color:var(--muted);font-size:13.5px}
+
+@media (max-width:960px){
+  .lab,.log,.top{grid-template-columns:minmax(0,1fr)}
+  .board{position:static}
+  .concepts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:520px){
+  .concepts{grid-template-columns:minmax(0,1fr)}
+  .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .metric .v{font-size:16px}
+  .card{padding:14px}
+}
+@media (prefers-reduced-motion: reduce){.bar i{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Ⅱ. 인공지능과 학습 · 데이터 — 1차시 인공지능에서 데이터의 중요성</div>
+      <h1>AI 학습 실험실</h1>
+      <p class="lead">학생들의 생활 데이터를 모아 AI를 직접 학습시켜 보세요. 데이터의 <mark>양</mark>, <mark>질</mark>, <mark>편향</mark>을 바꾸면 AI의 판단이 어떻게 달라지는지 눈으로 확인할 수 있어요.</p>
+    </div>
+    <div class="define">
+      <div class="k">학습 데이터란? · 데이터 구성 방식</div>
+      <div class="eq"><span class="chip">특징 2가지</span><span aria-hidden="true">+</span><span class="chip">정답</span></div>
+      <p style="font-size:13.5px;color:var(--muted)">특징과 정답 사이의 관계를 배우기 위해 사용하는 <b style="color:var(--ink)">사례들의 집합</b>이에요. 이 실험실에서는 그래프 위의 점 하나가 학생 한 명의 사례예요.</p>
+    </div>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="실험 주제" id="tabs"></div>
+
+  <div class="lab">
+    <section class="card board" aria-label="데이터 그래프">
+      <div class="board-head">
+        <div>
+          <h2 id="q">내일 아침, 지각할까?</h2>
+          <p class="sub" id="sub"></p>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="canvas-wrap" id="cwrap"><canvas id="chart" aria-label="학습 데이터 산점도와 AI 판단 기준선"></canvas></div>
+      <div class="board-foot">
+        <div class="seg" role="group" aria-label="클릭해서 추가할 데이터 종류">
+          <span class="lbl">그래프를 클릭해서 추가</span>
+          <button type="button" id="add-pos" aria-pressed="true"></button>
+          <button type="button" id="add-neg" aria-pressed="false"></button>
+        </div>
+        <button type="button" class="btn ghost" id="clear-user" disabled>내가 추가한 데이터 지우기</button>
+      </div>
+      <div class="board-foot">
+        <div class="readout" id="readout">그래프 위에 마우스를 올려 보세요.</div>
+        <div class="toggles">
+          <label><input type="checkbox" id="show-truth"> 실제 규칙(정답 경계) 보기</label>
+          <label><input type="checkbox" id="show-wrong" checked> 잘못 기록된 데이터 표시</label>
+        </div>
+      </div>
+    </section>
+
+    <div class="steps">
+      <section class="card step" aria-labelledby="s1">
+        <div class="step-h"><span class="num">1</span><div><h3 id="s1">학습 데이터 준비</h3><p>AI에게 보여 줄 사례를 모아요</p></div></div>
+        <div class="field">
+          <div class="field-top"><b><label for="n">데이터 양 (학생 수)</label></b><span class="val" id="n-val">40명</span></div>
+          <input type="range" id="n" min="4" max="150" step="1" value="40">
+        </div>
+        <div class="field">
+          <div class="field-top"><b><label for="noise">데이터의 질: 잘못 기록된 정답</label></b><span class="val" id="noise-val">0%</span></div>
+          <input type="range" id="noise" min="0" max="45" step="5" value="0">
+          <span class="hint" id="noise-hint"></span>
+        </div>
+        <label class="check"><input type="checkbox" id="bias"> <span><b style="font-weight:500">데이터의 편향: 한쪽 학생만 모으기</b><br><span class="hint" id="bias-label"></span></span></label>
+        <div class="count" id="count"></div>
+        <div class="tbl-wrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+      </section>
+
+      <section class="card step" aria-labelledby="s2">
+        <div class="step-h"><span class="num">2</span><div><h3 id="s2">AI 학습시키기</h3><p>데이터 속 반복되는 패턴을 찾아 판단 기준(경계선)을 만들어요</p></div></div>
+        <div class="train-row">
+          <button type="button" class="btn" id="train">학습 시작</button>
+          <span class="status" id="status">아직 학습 전</span>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span class="k">학습 반복</span><span class="v" id="m-epoch">0</span></div>
+          <div class="metric"><span class="k">학습 데이터 정답률</span><span class="v" id="m-train">–</span></div>
+          <div class="metric"><span class="k">처음 보는 학생 정답률</span><span class="v" id="m-test">–</span></div>
+        </div>
+        <div>
+          <div class="hint" style="display:flex;justify-content:space-between"><span>오차 (틀린 정도) — 학습할수록 줄어들어요</span><span class="mono" id="m-loss"></span></div>
+          <svg class="spark" id="spark" viewBox="0 0 300 46" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </div>
+        <div class="rule">
+          <span class="k">AI가 찾은 판단 기준</span>
+          <div class="inf" id="inf"><span class="hint" style="grid-column:1/-1">학습을 시작하면 AI가 어떤 특징을 중요하게 보는지 나타나요.</span></div>
+        </div>
+      </section>
+
+      <section class="card step" aria-labelledby="s3">
+        <div class="step-h"><span class="num">3</span><div><h3 id="s3">새로운 학생 예측하기</h3><p>나의 정보를 넣으면 그래프에 ★로 표시돼요</p></div></div>
+        <div class="field">
+          <div class="field-top"><b><label for="me-x" id="me-x-l"></label></b><span class="val" id="me-x-v"></span></div>
+          <input type="range" id="me-x">
+        </div>
+        <div class="field">
+          <div class="field-top"><b><label for="me-y" id="me-y-l"></label></b><span class="val" id="me-y-v"></span></div>
+          <input type="range" id="me-y">
+        </div>
+        <div class="predict-out" id="pred" aria-live="polite"></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="card log" aria-labelledby="logh">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <h2 id="logh">실험 결과</h2>
+      <div class="insight" id="insight">학습을 한 번 끝내면 결과와 해석이 여기에 나와요. 아래 추천 실험을 눌러 바로 비교해 볼 수도 있어요.</div>
+      <div>
+        <div class="hint" style="margin-bottom:6px">추천 실험 (누르면 조건을 바꾸고 바로 학습해요)</div>
+        <div class="presets">
+          <button type="button" class="btn ghost" data-preset="good">좋은 데이터 120명</button>
+          <button type="button" class="btn ghost" data-preset="few">데이터 6명뿐</button>
+          <button type="button" class="btn ghost" data-preset="noisy">정답 35% 잘못 기록</button>
+          <button type="button" class="btn ghost" data-preset="biased">편향된 데이터</button>
+        </div>
+      </div>
+    </div>
+    <div style="min-width:0">
+      <div class="hint" style="margin-bottom:6px">실험 기록 (최근 순, 처음 보는 학생 400명으로 시험)</div>
+      <div class="tbl-wrap" style="max-height:290px"><table class="log-tbl">
+        <thead><tr><th>#</th><th>주제</th><th>데이터</th><th>잘못 기록</th><th>편향</th><th>학습 정답률</th><th>새 학생 정답률</th></tr></thead>
+        <tbody id="log-body"><tr><td colspan="7" class="empty">아직 실험 기록이 없어요.</td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:14px" aria-labelledby="ch">
+    <div class="sec-title"><h2 id="ch">오늘의 핵심 개념</h2><p>실험에서 본 장면과 연결해 보세요</p></div>
+    <div class="concepts">
+      <div class="concept"><h3>학습 데이터 = 사례들의 집합</h3><p>특징(잠든 시각, 등교 시간)과 정답(지각 여부)을 짝지은 사례를 모은 것이에요. 표의 한 줄, 그래프의 점 하나가 사례 하나예요.</p></div>
+      <div class="concept"><h3>패턴 → 판단 기준</h3><p>AI는 데이터 안에서 반복되는 패턴을 수학적으로 추정해 경계선을 그어요. 이 경계선이 AI의 판단 기준이에요.</p></div>
+      <div class="concept"><h3>양과 질이 성능을 결정</h3><p>데이터가 충분하고 정답이 정확해야 처음 보는 학생도 잘 맞혀요. 적거나 틀린 데이터로는 정확성과 신뢰성이 떨어져요.</p></div>
+      <div class="concept"><h3>데이터의 편향 = AI의 편향</h3><p>한쪽 학생들의 데이터만 모으면 다른 학생들에게는 엉뚱하게 판단해요. 공정성과 신뢰성에 직접 영향을 줘요.</p></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const sig = z => 1 / (1 + Math.exp(-z));
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const snap = (v, s) => Math.round(v / s) * s;
+const pct = v => Math.round(v * 100) + '%';
+
+function timeFmt(v){
+  let h = Math.floor(v + 1e-9), m = Math.round((v - h) * 60);
+  if (m === 60){ h++; m = 0; }
+  const hh = h % 24, mm = m ? ' ' + m + '분' : '';
+  if (hh === 0) return m ? '밤 12시' + mm : '자정';
+  if (hh >= 12) return '밤 ' + (hh - 12) + '시' + mm;
+  return '새벽 ' + hh + '시' + mm;
+}
+const one = v => (Math.round(v * 100) / 100).toString();
+
+const SC = {
+  late: {
+    tab:'지각 예측', tabSub:'잠든 시각 · 등교 시간', q:'내일 아침, 지각할까?',
+    sub:'학생들의 잠든 시각과 등교 시간, 그리고 다음 날 지각했는지를 모은 데이터',
+    x:{name:'잠든 시각', min:22, max:27, snap:1/12, fmt:timeFmt, ticks:[22,23,24,25,26,27], tickFmt:v=>timeFmt(v)},
+    y:{name:'등교 시간(집→학교)', min:5, max:50, snap:1, fmt:v=>Math.round(v)+'분', ticks:[10,20,30,40,50], tickFmt:v=>v+'분'},
+    pos:'지각', neg:'제시간',
+    t:{a:1.3, x0:24.5, c:0.16, y0:27},
+    bias:{label:'학교 가까이 사는 학생(등교 15분 이내)에게만 설문하기', inG:'가까이 사는 학생', outG:'멀리 사는 학생', f:(x,y)=>y<=15},
+    eff:{x:'늦게 잘수록', y:'등교 시간이 길수록'},
+    noiseFrom:1, noiseHint:'지각한 학생이 혼날까 봐 설문에 ‘제시간’이라고 적은 비율이에요.',
+    me:{x:24, y:20}
+  },
+  exam: {
+    tab:'수행평가 예측', tabSub:'공부 시간 · 게임 시간', q:'이번 수행평가, 통과할까?',
+    sub:'학생들의 일주일 공부 시간과 하루 게임 시간, 그리고 수행평가 통과 여부를 모은 데이터',
+    x:{name:'일주일 공부 시간', min:0, max:20, snap:0.5, fmt:v=>one(v)+'시간', ticks:[0,5,10,15,20], tickFmt:v=>v+'h'},
+    y:{name:'하루 게임 시간', min:0, max:5, snap:0.25, fmt:v=>one(v)+'시간', ticks:[0,1,2,3,4,5], tickFmt:v=>v+'h'},
+    pos:'통과', neg:'재도전',
+    t:{a:0.4, x0:9, c:-1.4, y0:2.5},
+    bias:{label:'게임을 거의 안 하는 학생(하루 1시간 이하)에게만 설문하기', inG:'게임 적게 하는 학생', outG:'게임 많이 하는 학생', f:(x,y)=>y<=1},
+    eff:{x:'공부를 많이 할수록', y:'게임을 많이 할수록'},
+    noiseFrom:0, noiseHint:'재도전이었던 학생이 체면 때문에 ‘통과’라고 적은 비율이에요.',
+    me:{x:8, y:2}
+  },
+  lunch: {
+    tab:'급식 완밥 예측', tabSub:'달달함 · 채소 비율', q:'오늘 급식, 다들 싹 비울까?',
+    sub:'날마다 급식 메뉴의 달달함과 채소 반찬 비율, 그리고 그날 잔반이 거의 없었는지를 모은 데이터',
+    x:{name:'메뉴 달달함 지수', min:0, max:10, snap:0.5, fmt:v=>one(v)+'점', ticks:[0,2,4,6,8,10], tickFmt:v=>v+'점'},
+    y:{name:'채소 반찬 비율', min:0, max:100, snap:5, fmt:v=>Math.round(v)+'%', ticks:[0,25,50,75,100], tickFmt:v=>v+'%'},
+    pos:'완밥', neg:'잔반 많음',
+    t:{a:0.7, x0:5, c:-0.09, y0:45},
+    bias:{label:'채소 반찬이 적은 날(30% 이하)만 기록하기', inG:'채소 적은 날', outG:'채소 많은 날', f:(x,y)=>y<=30},
+    eff:{x:'달달할수록', y:'채소가 많을수록'},
+    noiseFrom:0, noiseHint:'급식 기록을 대충 해서 잔반이 많던 날을 ‘완밥’으로 적은 비율이에요.',
+    me:{x:6, y:40}
+  }
+};
+const KEYS = Object.keys(SC);
+const truth = (s, x, y) => s.t.a * (x - s.t.x0) + s.t.c * (y - s.t.y0);
+
+// Fixed, reproducible data per topic
+const POOL_N = 700, TEST_N = 400, EPOCHS = 400, LR = 1.0, L2 = 0.002;
+const pools = {}, tests = {};
+KEYS.forEach((k, i) => {
+  const s = SC[k], r = rng(2024 + i * 97);
+  const gen = () => {
+    const x = Math.min(s.x.max, Math.max(s.x.min, snap(s.x.min + r() * (s.x.max - s.x.min), s.x.snap)));
+    const y = Math.min(s.y.max, Math.max(s.y.min, snap(s.y.min + r() * (s.y.max - s.y.min), s.y.snap)));
+    return { x, y };
+  };
+  pools[k] = Array.from({ length: POOL_N }, () => { const p = gen(); p.lab = r() < sig(2.2 * truth(s, p.x, p.y)) ? 1 : 0; p.flipR = r(); return p; });
+  tests[k] = Array.from({ length: TEST_N }, () => { const p = gen(); p.lab = truth(s, p.x, p.y) > 0 ? 1 : 0; return p; });
+});
+
+const st = {
+  key:'late', n:40, noise:0, bias:false, addLab:1, showTruth:false, showWrong:true,
+  user:{ late:[], exam:[], lunch:[] },
+  model:null, stale:false, training:false, epoch:0, token:0, loss:[],
+  me:{ x:SC.late.me.x, y:SC.late.me.y }, log:[], hover:null, last:null
+};
+const cur = () => SC[st.key];
+
+function trainingSet(){
+  const s = cur();
+  const base = pools[st.key].filter(p => !st.bias || s.bias.f(p.x, p.y)).slice(0, st.n).map(p => {
+    const wrong = p.lab === s.noiseFrom && p.flipR < st.noise / 100;
+    return { x:p.x, y:p.y, lab: wrong ? 1 - p.lab : p.lab, wrong, user:false };
+  });
+  return base.concat(st.user[st.key].map(p => ({ ...p, wrong:false, user:true })));
+}
+
+// model helpers (features normalised to -1..1)
+function norm(s, x, y){ return [2 * (x - s.x.min) / (s.x.max - s.x.min) - 1, 2 * (y - s.y.min) / (s.y.max - s.y.min) - 1]; }
+function prob(m, s, x, y){ const [u, v] = norm(s, x, y); return sig(m.w1 * u + m.w2 * v + m.b); }
+function acc(m, s, arr){ if (!arr.length) return NaN; let c = 0; for (const p of arr) if ((prob(m, s, p.x, p.y) > .5 ? 1 : 0) === p.lab) c++; return c / arr.length; }
+
+/* ---------- tabs, legend ---------- */
+function shapeSvg(kind){
+  if (kind === 'pos') return '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="var(--pos)"/></svg>';
+  if (kind === 'neg') return '<svg viewBox="0 0 16 16"><path d="M8 2 L14 8 L8 14 L2 8Z" fill="var(--neg)"/></svg>';
+  if (kind === 'user') return '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--ink)" stroke-width="2"/></svg>';
+  if (kind === 'wrong') return '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="2.5 2"/></svg>';
+  if (kind === 'line') return '<svg viewBox="0 0 16 16"><path d="M1 8H15" stroke="var(--ink)" stroke-width="3" fill="none"/></svg>';
+  if (kind === 'truth') return '<svg viewBox="0 0 16 16"><path d="M1 8H15" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 2" fill="none"/></svg>';
+  if (kind === 'me') return '<svg viewBox="0 0 16 16"><path d="M8 1.5l1.9 4.2 4.6.4-3.5 3 1.1 4.5L8 11.2 3.9 13.6 5 9.1 1.5 6.1l4.6-.4z" fill="var(--hl)" stroke="var(--ink)" stroke-width="1"/></svg>';
+  return '';
+}
+function renderTabs(){
+  $('#tabs').innerHTML = KEYS.map(k => `<button type="button" class="tab" role="tab" data-k="${k}" aria-selected="${k === st.key}">${SC[k].tab} <small>${SC[k].tabSub}</small></button>`).join('');
+}
+function renderStatic(){
+  const s = cur();
+  $('#q').textContent = s.q;
+  $('#sub').textContent = s.sub;
+  $('#legend').innerHTML = [
+    `<span>${shapeSvg('pos')}${s.pos}</span>`, `<span>${shapeSvg('neg')}${s.neg}</span>`,
+    `<span>${shapeSvg('user')}내가 추가</span>`, `<span>${shapeSvg('wrong')}잘못 기록</span>`,
+    `<span>${shapeSvg('line')}AI 판단 기준</span>`, `<span>${shapeSvg('me')}나</span>`
+  ].join('');
+  $('#add-pos').innerHTML = `<span class="dot" style="background:var(--pos)"></span>${s.pos}`;
+  $('#add-neg').innerHTML = `<span class="dot" style="background:var(--neg);border-radius:2px;transform:rotate(45deg)"></span>${s.neg}`;
+  $('#bias-label').textContent = s.bias.label;
+  $('#noise-hint').textContent = s.noiseHint;
+  $('#thead').innerHTML = `<tr><th>#</th><th><span class="io">특징 1</span>${s.x.name}</th><th><span class="io">특징 2</span>${s.y.name}</th><th><span class="io">정답</span>지각 여부</th></tr>`;
+  const mx = $('#me-x'), my = $('#me-y');
+  mx.min = s.x.min; mx.max = s.x.max; mx.step = s.x.snap; mx.value = st.me.x;
+  my.min = s.y.min; my.max = s.y.max; my.step = s.y.snap; my.value = st.me.y;
+  $('#me-x-l').textContent = '나의 ' + s.x.name;
+  $('#me-y-l').textContent = '나의 ' + s.y.name;
+}
+
+/* ---------- data panel ---------- */
+function renderData(){
+  const s = cur(), data = trainingSet();
+  const pos = data.filter(d => d.lab).length, wrong = data.filter(d => d.wrong).length;
+  $('#n-val').textContent = st.n + '명';
+  $('#noise-val').textContent = st.noise + '%';
+  const avail = st.bias ? pools[st.key].filter(p => s.bias.f(p.x, p.y)).length : POOL_N;
+  const note = st.bias && st.n > avail ? `<span class="hint">편향 조건에 맞는 학생은 ${avail}명뿐이에요</span>` : '';
+  $('#count').innerHTML = `<span class="chip">사례 <b class="mono">${data.length}</b>개</span>
+    <span class="chip"><span class="dot" style="background:var(--pos)"></span>${s.pos} <b class="mono">${pos}</b></span>
+    <span class="chip"><span class="dot" style="background:var(--neg)"></span>${s.neg} <b class="mono">${data.length - pos}</b></span>
+    ${wrong ? `<span class="chip" style="color:var(--warn)">잘못 기록 <b class="mono">${wrong}</b></span>` : ''}${note}`;
+  $('#tbody').innerHTML = data.map((d, i) => `<tr><td class="n">${i + 1}</td><td>${s.x.fmt(d.x)}</td><td>${s.y.fmt(d.y)}</td><td><span class="${d.lab ? 'lab-pos' : 'lab-neg'}">${d.lab ? s.pos : s.neg}</span>${d.user ? '<span class="tag u">내가 추가</span>' : ''}${d.wrong && st.showWrong ? '<span class="tag w">잘못 기록</span>' : ''}</td></tr>`).join('');
+  const uc = st.user[st.key].length;
+  const cb = $('#clear-user'); cb.disabled = !uc; cb.textContent = uc ? `내가 추가한 데이터 지우기 (${uc})` : '내가 추가한 데이터 지우기';
+}
+
+/* ---------- train panel ---------- */
+function renderTrain(){
+  const s = cur(), m = st.model, data = trainingSet();
+  const b = $('#train'), status = $('#status');
+  b.disabled = st.training;
+  b.textContent = st.training ? '학습 중…' : (m ? '다시 학습' : '학습 시작');
+  if (st.training){ status.className = 'status run'; status.textContent = '패턴 찾는 중'; }
+  else if (!m){ status.className = 'status'; status.textContent = '아직 학습 전'; }
+  else if (st.stale){ status.className = 'status stale'; status.textContent = '데이터가 바뀜 · 다시 학습 필요'; }
+  else { status.className = 'status ok'; status.textContent = '학습 완료'; }
+
+  $('#m-epoch').textContent = st.epoch + '번';
+  $('#m-train').textContent = !m ? '–' : (!st.stale ? pct(acc(m, s, data)) : (st.last ? pct(st.last.trainAcc) : '–'));
+  $('#m-test').textContent = m && !st.training && st.last ? pct(st.last.testAcc) : '–';
+
+  const L = st.loss, sp = $('#spark');
+  if (L.length > 1){
+    const mx = Math.max(...L, 0.01);
+    const pts = L.map((v, i) => [i / (EPOCHS - 1) * 300, 4 + (1 - v / mx) * 0 + (v / mx) * 38]);
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + (46 - p[1]).toFixed(1)).join(' ');
+    const last = pts[pts.length - 1];
+    sp.innerHTML = `<path d="M0 45.5H300" stroke="var(--grid-strong)" stroke-width="1" fill="none" vector-effect="non-scaling-stroke"/>
+      <path d="${d} L${last[0].toFixed(1)} 46 L0 46Z" fill="var(--accent)" opacity=".12"/>
+      <path d="${d}" stroke="var(--accent)" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>`;
+    $('#m-loss').textContent = L[L.length - 1].toFixed(3);
+  } else { sp.innerHTML = '<path d="M0 45.5H300" stroke="var(--grid-strong)" stroke-width="1" fill="none" vector-effect="non-scaling-stroke"/>'; $('#m-loss').textContent = ''; }
+
+  if (m){
+    const e1 = Math.abs(m.w1), e2 = Math.abs(m.w2), mx = Math.max(e1, e2, 1e-6);
+    const row = (label, w, e) => {
+      const toward = w >= 0 ? s.pos : s.neg, col = w >= 0 ? 'var(--pos)' : 'var(--neg)';
+      return `<span>${label} → <b style="color:${col}">‘${toward}’</b> 쪽으로</span><span class="bar" title="영향력"><i style="width:${Math.max(4, e / mx * 100)}%;background:${col}"></i></span>`;
+    };
+    $('#inf').innerHTML = row(s.eff.x, m.w1, e1) + row(s.eff.y, m.w2, e2) +
+      `<span class="hint" style="grid-column:1/-1">막대가 길수록 AI가 그 특징을 더 중요하게 본다는 뜻이에요.</span>`;
+  } else {
+    $('#inf').innerHTML = '<span class="hint" style="grid-column:1/-1">학습을 시작하면 AI가 어떤 특징을 중요하게 보는지 나타나요.</span>';
+  }
+}
+
+/* ---------- predict panel ---------- */
+function renderPredict(){
+  const s = cur(), m = st.model;
+  $('#me-x-v').textContent = s.x.fmt(st.me.x);
+  $('#me-y-v').textContent = s.y.fmt(st.me.y);
+  const out = $('#pred');
+  if (!m){ out.innerHTML = '<span class="hint">AI가 아직 학습하지 않았어요. 2단계에서 <b>학습 시작</b>을 눌러 주세요.</span>'; return; }
+  const p = prob(m, s, st.me.x, st.me.y), yes = p > .5;
+  const sure = Math.abs(p - .5) < .12 ? '애매하지만' : (Math.abs(p - .5) > .4 ? '확신을 갖고' : '');
+  out.innerHTML = `<span class="hint">AI의 예측${st.training ? ' (학습 중이라 바뀔 수 있어요)' : ''}</span>
+    <span class="verdict" style="color:${yes ? 'var(--pos)' : 'var(--neg)'}">${sure ? sure + ' ' : ''}‘${yes ? s.pos : s.neg}’</span>
+    <div class="pbar" role="img" aria-label="${s.pos} ${pct(p)}, ${s.neg} ${pct(1 - p)}"><i style="width:${p * 100}%;background:var(--pos)"></i><i style="width:${(1 - p) * 100}%;background:var(--neg)"></i></div>
+    <div class="pnums"><span style="color:var(--pos)">${s.pos} ${pct(p)}</span><span style="color:var(--neg)">${s.neg} ${pct(1 - p)}</span></div>
+    ${st.stale ? '<span class="hint" style="color:var(--warn)">이전 데이터로 배운 판단이에요. 다시 학습하면 달라질 수 있어요.</span>' : ''}`;
+}
+
+/* ---------- chart ---------- */
+const cv = $('#chart'), ctx = cv.getContext('2d');
+let geo = null;
+function css(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function sizeCanvas(){
+  const w = $('#cwrap').clientWidth, h = Math.round(Math.min(560, Math.max(280, w * 0.72)));
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.height = h + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const narrow = w < 480;
+  geo = { W:w, H:h, l: narrow ? 54 : 62, r:12, t:12, b: narrow ? 46 : 50, narrow };
+}
+function px(x){ const s = cur(); return geo.l + (x - s.x.min) / (s.x.max - s.x.min) * (geo.W - geo.l - geo.r); }
+function py(y){ const s = cur(); return geo.H - geo.b - (y - s.y.min) / (s.y.max - s.y.min) * (geo.H - geo.t - geo.b); }
+function inv(cx, cy){ const s = cur(); return {
+  x: s.x.min + (cx - geo.l) / (geo.W - geo.l - geo.r) * (s.x.max - s.x.min),
+  y: s.y.min + (geo.H - geo.b - cy) / (geo.H - geo.t - geo.b) * (s.y.max - s.y.min) }; }
+
+function drawLine(A, B, C, color, width, dash){
+  const s = cur(), xr = s.x.max - s.x.min, yr = s.y.max - s.y.min;
+  let p1, p2;
+  if (Math.abs(B) * yr > Math.abs(A) * xr * 0.0001 && Math.abs(B / yr) >= Math.abs(A / xr)){
+    const x1 = s.x.min - xr, x2 = s.x.max + xr; p1 = [x1, -(A * x1 + C) / B]; p2 = [x2, -(A * x2 + C) / B];
+  } else if (Math.abs(A) > 1e-9){
+    const y1 = s.y.min - yr, y2 = s.y.max + yr; p1 = [-(B * y1 + C) / A, y1]; p2 = [-(B * y2 + C) / A, y2];
+  } else return;
+  ctx.save(); ctx.beginPath(); ctx.rect(geo.l, geo.t, geo.W - geo.l - geo.r, geo.H - geo.t - geo.b); ctx.clip();
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+  ctx.beginPath(); ctx.moveTo(px(p1[0]), py(p1[1])); ctx.lineTo(px(p2[0]), py(p2[1])); ctx.stroke();
+  ctx.restore();
+}
+function star(x, y, r, fill, stroke){
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = stroke; ctx.stroke();
+}
+
+function draw(){
+  if (!geo) sizeCanvas();
+  const s = cur(), { W, H, l, r, t, b } = geo, m = st.model;
+  const C = { surface:css('--surface'), sunk:css('--sunk'), ink:css('--ink'), muted:css('--muted'), grid:css('--grid'), gridS:css('--grid-strong'), pos:css('--pos'), neg:css('--neg'), warn:css('--warn'), hl:css('--hl') };
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = C.surface; ctx.fillRect(0, 0, W, H);
+  const pw = W - l - r, ph = H - t - b;
+  ctx.fillStyle = C.sunk; ctx.fillRect(l, t, pw, ph);
+
+  // probability field
+  if (m){
+    const step = geo.narrow ? 7 : 8;
+    ctx.save(); ctx.globalAlpha = st.stale ? .5 : 1;
+    for (let cx = l; cx < l + pw; cx += step){
+      for (let cy = t; cy < t + ph; cy += step){
+        const d = inv(cx + step / 2, cy + step / 2), p = prob(m, s, d.x, d.y);
+        ctx.globalAlpha = Math.min(.32, Math.abs(p - .5) * .6) * (st.stale ? .5 : 1);
+        ctx.fillStyle = p > .5 ? C.pos : C.neg;
+        ctx.fillRect(cx, cy, Math.min(step, l + pw - cx), Math.min(step, t + ph - cy));
+      }
+    }
+    ctx.restore();
+  }
+
+  // graph-paper grid
+  ctx.lineWidth = 1;
+  const minor = 4;
+  ctx.strokeStyle = C.grid;
+  for (let i = 0; i <= 20; i++){ const x = l + pw * i / 20 + .5; ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x, t + ph); ctx.stroke(); }
+  for (let i = 0; i <= 16; i++){ const y = t + ph * i / 16 + .5; ctx.beginPath(); ctx.moveTo(l, y); ctx.lineTo(l + pw, y); ctx.stroke(); }
+  ctx.strokeStyle = C.gridS;
+  ctx.fillStyle = C.muted; ctx.font = `${geo.narrow ? 10.5 : 11.5}px ${css('--font-body')}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  s.x.ticks.forEach(v => { const x = Math.round(px(v)) + .5; ctx.beginPath(); ctx.moveTo(x, t); ctx.lineTo(x, t + ph); ctx.stroke();
+    let lab = s.x.tickFmt(v); if (geo.narrow) lab = lab.replace('새벽 ', '').replace('밤 ', '');
+    const hw = ctx.measureText(lab).width / 2 + 2; ctx.fillText(lab, Math.min(Math.max(x, hw + 2), W - hw - 2), t + ph + 6); });
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  s.y.ticks.forEach(v => { const y = Math.round(py(v)) + .5; ctx.beginPath(); ctx.moveTo(l, y); ctx.lineTo(l + pw, y); ctx.stroke(); ctx.fillText(s.y.tickFmt(v), l - 6, y); });
+  // axis titles
+  ctx.fillStyle = C.ink; ctx.font = `500 ${geo.narrow ? 11.5 : 12.5}px ${css('--font-body')}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.fillText(s.x.name + ' →', l + pw / 2, H - 4);
+  ctx.save(); ctx.translate(10, t + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillText(s.y.name + ' →', 0, 0); ctx.restore();
+  ctx.strokeStyle = C.gridS; ctx.strokeRect(l + .5, t + .5, pw - 1, ph - 1);
+
+  // truth
+  if (st.showTruth){ const T = s.t; drawLine(T.a, T.c, -T.a * T.x0 - T.c * T.y0, C.muted, 2, [7, 5]); }
+  // model boundary
+  if (m){
+    const xr = s.x.max - s.x.min, yr = s.y.max - s.y.min;
+    const A = 2 * m.w1 / xr, B = 2 * m.w2 / yr, Cc = m.b - m.w1 * (2 * s.x.min / xr + 1) - m.w2 * (2 * s.y.min / yr + 1);
+    ctx.save(); ctx.globalAlpha = st.stale ? .45 : 1;
+    drawLine(A, B, Cc, C.surface, 6); drawLine(A, B, Cc, C.ink, 3);
+    ctx.restore();
+  }
+
+  // points
+  const data = trainingSet(), R = geo.narrow ? 4.6 : 5.4;
+  for (const d of data){
+    const x = px(d.x), y = py(d.y);
+    ctx.beginPath();
+    if (d.lab){ ctx.arc(x, y, R, 0, Math.PI * 2); }
+    else { const q = R * 1.25; ctx.moveTo(x, y - q); ctx.lineTo(x + q, y); ctx.lineTo(x, y + q); ctx.lineTo(x - q, y); ctx.closePath(); }
+    ctx.fillStyle = d.lab ? C.pos : C.neg; ctx.fill();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = C.surface; ctx.stroke();
+    if (d.user){ ctx.beginPath(); ctx.arc(x, y, R + 3.5, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = C.ink; ctx.stroke(); }
+    if (d.wrong && st.showWrong){ ctx.beginPath(); ctx.setLineDash([3, 2.5]); ctx.arc(x, y, R + 4, 0, Math.PI * 2); ctx.lineWidth = 1.6; ctx.strokeStyle = C.warn; ctx.stroke(); ctx.setLineDash([]); }
+  }
+  // me
+  star(px(st.me.x), py(st.me.y), geo.narrow ? 10 : 12, C.hl, C.ink);
+
+  // hover crosshair
+  if (st.hover){
+    ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = C.muted; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(st.hover.cx + .5, t); ctx.lineTo(st.hover.cx + .5, t + ph); ctx.moveTo(l, st.hover.cy + .5); ctx.lineTo(l + pw, st.hover.cy + .5); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ---------- training ---------- */
+function train(){
+  const s = cur(), data = trainingSet();
+  const kinds = new Set(data.map(d => d.lab));
+  if (data.length < 2 || kinds.size < 2){
+    $('#status').className = 'status stale';
+    $('#status').textContent = `‘${s.pos}’와 ‘${s.neg}’ 사례가 모두 있어야 배울 수 있어요`;
+    return;
+  }
+  const U = data.map(d => { const [u, v] = norm(s, d.x, d.y); return [u, v, d.lab]; });
+  const rnd = Math.random;
+  const m = { w1:(rnd() * 2 - 1) * 1.5, w2:(rnd() * 2 - 1) * 1.5, b:(rnd() * 2 - 1) * .6 };
+  st.model = m; st.stale = false; st.training = true; st.loss = []; st.epoch = 0; st.last = null;
+  const tok = ++st.token;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DURATION = 2200, t0 = performance.now();
+  const schedule = () => { let done = false; const go = () => { if (!done){ done = true; step(); } }; requestAnimationFrame(go); setTimeout(go, 120); };
+  const step = () => {
+    if (tok !== st.token) return;
+    const target = reduce ? EPOCHS : Math.min(EPOCHS, Math.max(st.epoch + 1, Math.ceil((performance.now() - t0) / DURATION * EPOCHS)));
+    while (st.epoch < target){
+      st.epoch++;
+      let g1 = 0, g2 = 0, gb = 0, loss = 0;
+      for (const [u, v, l] of U){
+        const p = sig(m.w1 * u + m.w2 * v + m.b), g = p - l;
+        g1 += g * u; g2 += g * v; gb += g;
+        loss -= l ? Math.log(p + 1e-9) : Math.log(1 - p + 1e-9);
+      }
+      const n = U.length;
+      m.w1 -= LR * (g1 / n + L2 * m.w1); m.w2 -= LR * (g2 / n + L2 * m.w2); m.b -= LR * gb / n;
+      st.loss.push(loss / n);
+    }
+    if (st.epoch >= EPOCHS){ finish(data); return; }
+    renderTrain(); renderPredict(); draw();
+    schedule();
+  };
+  renderTrain();
+  schedule();
+}
+function finish(data){
+  const s = cur(), m = st.model, T = tests[st.key];
+  st.training = false;
+  const inT = T.filter(p => s.bias.f(p.x, p.y)), outT = T.filter(p => !s.bias.f(p.x, p.y));
+  const r = {
+    id: st.log.length + 1, key: st.key, n: data.length, noise: st.noise, bias: st.bias, user: st.user[st.key].length,
+    trainAcc: acc(m, s, data), testAcc: acc(m, s, T), inAcc: acc(m, s, inT), outAcc: acc(m, s, outT)
+  };
+  const prev = st.log.find(x => x.key === st.key) || null;
+  st.last = r; st.log.unshift(r);
+  renderTrain(); renderPredict(); draw(); renderLog(); renderInsight(r, prev);
+}
+
+/* ---------- results ---------- */
+function renderLog(){
+  const rows = st.log.slice(0, 12);
+  $('#log-body').innerHTML = rows.length ? rows.map(r => `<tr><td class="n">${r.id}</td><td>${SC[r.key].tab}</td><td class="mono">${r.n}명</td><td class="mono">${r.noise}%</td><td>${r.bias ? '<span style="color:var(--warn)">편향</span>' : '–'}</td><td class="mono">${pct(r.trainAcc)}</td><td class="mono"><b>${pct(r.testAcc)}</b></td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">아직 실험 기록이 없어요.</td></tr>';
+}
+function renderInsight(r, prev){
+  const s = SC[r.key];
+  let msg;
+  if (r.bias){
+    msg = `편향된 데이터로 배운 AI예요. 데이터에 있던 <b>${s.bias.inG}</b>은 <b class="mono">${pct(r.inAcc)}</b> 맞혔지만, 데이터에 없던 <b>${s.bias.outG}</b>은 <b class="mono">${pct(r.outAcc)}</b>만 맞혔어요. <mark>데이터의 편향이 그대로 AI의 편향</mark>이 된 거예요. 편향을 끄고 다시 학습해 비교해 보세요.`;
+  } else if (r.noise >= 20){
+    msg = `학습 데이터의 ${r.noise}%가 잘못 기록되어 있어요. 틀린 사례도 정답이라고 믿고 배우기 때문에 <mark>판단 기준이 흔들리고</mark> 신뢰하기 어려워져요. '실제 규칙 보기'를 켜서 경계선이 얼마나 벗어났는지 확인해 보세요.`;
+  } else if (r.n <= 12){
+    msg = `사례가 ${r.n}개뿐이에요. 데이터가 적으면 우연히 생긴 모양을 패턴으로 착각하기 쉬워요. <mark>데이터 양을 늘려</mark> 다시 학습하면 처음 보는 학생도 더 잘 맞혀요.`;
+  } else if (r.testAcc >= .9){
+    msg = `충분하고 정확하며 고르게 모은 데이터로 배워서 <mark>처음 보는 학생도 안정적으로</mark> 예측해요. 이번엔 데이터를 일부러 나쁘게 바꿔 보세요.`;
+  } else {
+    msg = `처음 보는 학생 ${TEST_N}명 중 ${Math.round(r.testAcc * TEST_N)}명을 맞혔어요. 데이터의 양, 질, 편향을 바꾸며 정답률이 어떻게 변하는지 비교해 보세요.`;
+  }
+  let diff = '';
+  if (prev){
+    const d = Math.round((r.testAcc - prev.testAcc) * 100);
+    diff = `<span class="hint">같은 주제의 직전 실험(#${prev.id})보다 ${d === 0 ? '변화 없음' : (d > 0 ? d + '%p 올랐어요' : -d + '%p 떨어졌어요')}</span>`;
+  }
+  const groups = `<div class="groups">
+    <div class="metric"><span class="k">${s.bias.inG}</span><span class="v">${pct(r.inAcc)}</span></div>
+    <div class="metric"><span class="k">${s.bias.outG}</span><span class="v">${pct(r.outAcc)}</span></div></div>`;
+  $('#insight').innerHTML = `<span class="hint">#${r.id} ${s.tab} · 처음 보는 학생 ${TEST_N}명 정답률</span><span class="big">${pct(r.testAcc)}</span>${diff}<p style="margin-top:8px">${msg}</p>${groups}`;
+}
+
+/* ---------- events ---------- */
+function renderAll(){ renderData(); renderTrain(); renderPredict(); draw(); }
+function dataChanged(){
+  if (st.training){ st.token++; st.training = false; }
+  if (st.model) st.stale = true;
+  renderAll();
+}
+function setScenario(k){
+  st.token++; st.training = false; st.key = k; st.model = null; st.stale = false; st.loss = []; st.epoch = 0; st.last = null;
+  st.me = { ...SC[k].me };
+  renderTabs(); renderStatic(); renderAll();
+}
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b && b.dataset.k !== st.key) setScenario(b.dataset.k); });
+$('#tabs').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  const i = KEYS.indexOf(st.key), j = (i + (e.key === 'ArrowRight' ? 1 : KEYS.length - 1)) % KEYS.length;
+  setScenario(KEYS[j]); $(`.tab[data-k="${KEYS[j]}"]`).focus();
+});
+$('#n').addEventListener('input', e => { st.n = +e.target.value; dataChanged(); });
+$('#noise').addEventListener('input', e => { st.noise = +e.target.value; dataChanged(); });
+$('#bias').addEventListener('change', e => { st.bias = e.target.checked; dataChanged(); });
+$('#train').addEventListener('click', train);
+$('#show-truth').addEventListener('change', e => { st.showTruth = e.target.checked; draw(); });
+$('#show-wrong').addEventListener('change', e => { st.showWrong = e.target.checked; renderData(); draw(); });
+$('#me-x').addEventListener('input', e => { st.me.x = +e.target.value; renderPredict(); draw(); });
+$('#me-y').addEventListener('input', e => { st.me.y = +e.target.value; renderPredict(); draw(); });
+function setAdd(l){ st.addLab = l; $('#add-pos').setAttribute('aria-pressed', l === 1); $('#add-neg').setAttribute('aria-pressed', l === 0); }
+$('#add-pos').addEventListener('click', () => setAdd(1));
+$('#add-neg').addEventListener('click', () => setAdd(0));
+$('#clear-user').addEventListener('click', () => { st.user[st.key] = []; dataChanged(); });
+
+function evPos(e){ const rc = cv.getBoundingClientRect(); return { cx: e.clientX - rc.left, cy: e.clientY - rc.top }; }
+function inPlot(p){ return p.cx >= geo.l && p.cx <= geo.W - geo.r && p.cy >= geo.t && p.cy <= geo.H - geo.b; }
+cv.addEventListener('click', e => {
+  const p = evPos(e); if (!inPlot(p)) return;
+  const s = cur(), d = inv(p.cx, p.cy);
+  const x = Math.min(s.x.max, Math.max(s.x.min, snap(d.x, s.x.snap))), y = Math.min(s.y.max, Math.max(s.y.min, snap(d.y, s.y.snap)));
+  st.user[st.key].push({ x, y, lab: st.addLab });
+  dataChanged();
+});
+cv.addEventListener('mousemove', e => {
+  const p = evPos(e), s = cur();
+  if (!inPlot(p)){ st.hover = null; $('#readout').textContent = '그래프 위에 마우스를 올려 보세요.'; draw(); return; }
+  st.hover = p; const d = inv(p.cx, p.cy);
+  let txt = `${s.x.name} ${s.x.fmt(snap(d.x, s.x.snap))}, ${s.y.name} ${s.y.fmt(snap(d.y, s.y.snap))}`;
+  if (st.model){ const pr = prob(st.model, s, d.x, d.y); txt += ` → AI: ${pr > .5 ? s.pos : s.neg} ${pct(Math.max(pr, 1 - pr))}`; }
+  $('#readout').textContent = txt + ` · 클릭하면 ‘${st.addLab ? s.pos : s.neg}’ 사례 추가`;
+  draw();
+});
+cv.addEventListener('mouseleave', () => { st.hover = null; draw(); });
+
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.preset;
+  const P = { good:{n:120,noise:0,bias:false}, few:{n:6,noise:0,bias:false}, noisy:{n:80,noise:35,bias:false}, biased:{n:80,noise:0,bias:true} }[k];
+  st.n = P.n; st.noise = P.noise; st.bias = P.bias;
+  $('#n').value = P.n; $('#noise').value = P.noise; $('#bias').checked = P.bias;
+  if (st.training){ st.token++; st.training = false; }
+  renderAll(); train();
+  if (window.innerWidth < 960) $('.board').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}));
+
+new ResizeObserver(() => { sizeCanvas(); draw(); }).observe($('#cwrap'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+
+renderTabs(); renderStatic(); sizeCanvas(); renderAll();
+})();
+</script>

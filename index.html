@@ -1,0 +1,609 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>선생님 표정 AI 실험실</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* Layout: a lab notebook. Left: the picture collection and what the AI remembered. Right: a sketch pad to test the AI. Log and key ideas below. */
+:root{
+  --bg:#E8F0FB; --surface:#FFFFFF; --sunk:#F1F6FD; --ink:#12223A; --muted:#4E6583;
+  --line:#CFDDF0; --grid:#E1EAF7; --grid-strong:#C0D2EC;
+  --c0:#0F7F78; --c1:#D9472D; --accent:#1F5BD8; --accent-ink:#FFFFFF;
+  --hl:#D3E2FF; --hl-ink:#0E2F7A; --warn:#B7791F;
+  --font-display:'Do Hyeon','IBM Plex Sans KR','Malgun Gothic',system-ui,sans-serif;
+  --font-body:'IBM Plex Sans KR','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+  --r:14px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0B1424; --surface:#122038; --sunk:#0E192D; --ink:#E2EBF8; --muted:#90A6C4;
+  --line:#223659; --grid:#17263F; --grid-strong:#2A4068;
+  --c0:#3CC5BB; --c1:#FF7A5E; --accent:#7F9CFF; --accent-ink:#0A1120;
+  --hl:#1F3B70; --hl-ink:#D3E2FF; --warn:#F0B755; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0B1424; --surface:#122038; --sunk:#0E192D; --ink:#E2EBF8; --muted:#90A6C4;
+  --line:#223659; --grid:#17263F; --grid-strong:#2A4068;
+  --c0:#3CC5BB; --c1:#FF7A5E; --accent:#7F9CFF; --accent-ink:#0A1120;
+  --hl:#1F3B70; --hl-ink:#D3E2FF; --warn:#F0B755; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.6;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+h1,h2,h3{font-family:var(--font-display);font-weight:400;margin:0;text-wrap:balance;letter-spacing:.01em}
+p{margin:0}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+mark{background:var(--hl);color:var(--hl-ink);padding:0 .2em;border-radius:3px}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.45}
+
+.top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:end}
+.eyebrow{font-size:12.5px;letter-spacing:.08em;color:var(--muted);font-weight:500}
+.top h1{font-size:clamp(32px,5vw,50px);line-height:1.08;margin-top:6px}
+.top .lead{color:var(--muted);margin-top:10px;max-width:60ch}
+.define{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.define .k{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.define .eq{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:var(--sunk);white-space:nowrap}
+
+.lab{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:start}
+.col{display:flex;flex-direction:column;gap:18px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.sticky{position:sticky;top:max(12px,env(safe-area-inset-top,0px))}
+.step-h{display:flex;gap:10px;align-items:center}
+.num{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-family:var(--font-mono);font-weight:600;font-size:14px}
+.step-h h2{font-size:24px;line-height:1.1}
+.step-h p{font-size:12.5px;color:var(--muted);line-height:1.35}
+
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 18px;align-items:start}
+.field{display:flex;flex-direction:column;gap:4px}
+.field-top{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.field-top .val{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-weight:600}
+input[type=range],input[type=checkbox]{accent-color:var(--accent)}
+.field input[type=range]{width:100%}
+.check{display:flex;gap:8px;align-items:flex-start;font-size:13.5px;cursor:pointer;line-height:1.45}
+.check input{margin-top:4px}
+
+.classes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cls{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--sunk);min-width:0}
+.cls-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.cls-h .cnt{font-family:var(--font-mono);font-weight:500;color:var(--muted);font-size:12.5px}
+.swatch{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:1px}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:5px;max-height:232px;overflow:auto}
+.thumb{position:relative;aspect-ratio:1;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:8px;transition:transform .12s, box-shadow .12s}
+.thumb canvas{width:100%;height:100%;display:block}
+.thumb.wrong{border:2px dashed var(--warn)}
+.thumb.user{border:2px solid var(--accent)}
+.thumb.on{transform:scale(1.12);box-shadow:0 0 0 3px var(--accent);z-index:1}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:5px;background:var(--surface)}
+
+.btn{border:0;border-radius:12px;padding:11px 18px;font-weight:700;cursor:pointer;background:var(--accent);color:var(--accent-ink);font-size:15px;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.btn:disabled{opacity:.55;cursor:progress}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);padding:6px 12px;font-weight:500;font-size:13px;border-radius:999px}
+.btn.ghost:disabled{cursor:not-allowed;opacity:.45}
+.btn.c0{background:var(--c0);color:var(--surface)}
+.btn.c1{background:var(--c1);color:var(--surface)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{font-size:12.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.status.ok{color:var(--c0);border-color:currentColor}
+.status.stale{color:var(--warn);border-color:currentColor}
+.status.run{color:var(--accent);border-color:currentColor}
+
+.memory{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.mem{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:0}
+.mem canvas{width:100%;aspect-ratio:1;max-width:100%;border-radius:10px;background:var(--sunk);border:1px solid var(--line);display:block}
+.mem b{font-size:13px;font-weight:700}
+.mem span{font-size:11.5px;color:var(--muted);line-height:1.35}
+.metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.metric{background:var(--sunk);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.metric .k{font-size:11.5px;color:var(--muted);line-height:1.3}
+.metric .v{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:19px;font-weight:600}
+
+.pad-wrap{position:relative;width:100%;max-width:340px;margin:0 auto;aspect-ratio:1}
+#pad{width:100%;height:100%;display:block;border-radius:14px;border:1.5px solid var(--grid-strong);touch-action:none;cursor:crosshair;
+  background-color:var(--surface);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:20px 20px}
+.pad-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:14px;pointer-events:none;padding:20px}
+.predict-out{border-radius:12px;padding:12px 14px;background:var(--sunk);display:flex;flex-direction:column;gap:8px}
+.verdict{font-family:var(--font-display);font-size:26px;line-height:1.15}
+.sim{display:grid;grid-template-columns:auto minmax(0,1fr) 44px;gap:6px 10px;align-items:center;font-size:13px}
+.bar{height:10px;border-radius:5px;background:var(--grid);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:5px}
+.sim .mono{text-align:right;font-size:12.5px}
+
+.log{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
+.log h2{font-size:26px}
+.insight{font-size:15px;line-height:1.65}
+.insight .big{font-family:var(--font-mono);font-size:34px;font-weight:600;line-height:1.1;display:block;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+.groups{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.presets{display:flex;flex-wrap:wrap;gap:8px}
+.tbl-wrap{max-height:290px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:6px 10px;text-align:left;white-space:nowrap}
+thead th{position:sticky;top:0;background:var(--sunk);font-weight:500;color:var(--muted);border-bottom:1px solid var(--line)}
+tbody tr+tr td{border-top:1px solid var(--grid)}
+tbody tr:first-child td{background:var(--sunk)}
+td.n{color:var(--muted);font-family:var(--font-mono)}
+.empty{color:var(--muted);font-size:13.5px;padding:14px}
+
+.concepts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.concept{border-top:3px solid var(--accent);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.concept h3{font-size:19px}
+.concept p{font-size:13.5px;color:var(--muted);line-height:1.55}
+.sec-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-title h2{font-size:26px}
+.sec-title p{color:var(--muted);font-size:13.5px}
+
+@media (max-width:960px){
+  .lab,.log,.top{grid-template-columns:minmax(0,1fr)}
+  .sticky{position:static}
+  .concepts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:560px){
+  .controls,.classes{grid-template-columns:minmax(0,1fr)}
+  .concepts{grid-template-columns:minmax(0,1fr)}
+  .metric .v{font-size:16px}
+  .card{padding:14px}
+}
+@media (prefers-reduced-motion: reduce){.thumb{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Ⅱ. 인공지능과 학습 · 데이터 — 1차시 인공지능에서 데이터의 중요성</div>
+      <h1>선생님 표정 AI 실험실</h1>
+      <p class="lead">선생님 얼굴 그림을 보고 <b>웃는 얼굴</b>인지 <b>화난 얼굴</b>인지 알아맞히는 AI를 학습시켜요. 데이터의 <mark>양</mark>, <mark>질</mark>, <mark>편향</mark>을 바꾸면 AI의 판단이 어떻게 달라지는지 직접 확인해 보세요.</p>
+    </div>
+    <div class="define">
+      <div class="k">학습 데이터란? · 데이터 구성 방식</div>
+      <div class="eq"><span class="chip">특징: 얼굴 그림 (눈·입·눈썹 모양)</span><span aria-hidden="true">+</span><span class="chip">정답: 웃음 / 화남</span></div>
+      <p style="font-size:13.5px;color:var(--muted)">특징과 정답을 짝지은 <b style="color:var(--ink)">사례들의 집합</b>이에요. AI는 이 사례들을 보고 웃는 얼굴과 화난 얼굴의 차이(패턴)를 스스로 찾아요.</p>
+    </div>
+  </header>
+
+  <div class="lab">
+    <div class="col">
+      <section class="card" aria-labelledby="s1">
+        <div class="step-h"><span class="num">1</span><div><h2 id="s1">학습 데이터 수집</h2></div></div>
+        <div class="controls">
+          <div class="field">
+            <div class="field-top"><label for="n">데이터 양: 종류별 그림 수</label><span class="val" id="n-val">12장</span></div>
+            <input type="range" id="n" min="1" max="40" step="1" value="12">
+          </div>
+          <div class="field">
+            <div class="field-top"><label for="noise">데이터의 질: 정답 잘못 붙이기(정확성)</label><span class="val" id="noise-val">0%</span></div>
+            <input type="range" id="noise" min="0" max="45" step="5" value="0">
+          </div>
+          <label class="check"><input type="checkbox" id="bias"> <span>데이터 질: 안경 안 쓴 선생님 그림만 모으기(데이터 편향)<br><span class="hint">안경 쓴 얼굴 그림이 하나도 없는 상황이에요.</span></span></label>
+        </div>
+        <div class="classes">
+          <div class="cls"><div class="cls-h"><span><span class="swatch" style="background:var(--c0)"></span>정답: 웃는 얼굴</span><span class="cnt" id="cnt0"></span></div><div class="thumbs" id="th0"></div></div>
+          <div class="cls"><div class="cls-h"><span><span class="swatch" style="background:var(--c1)"></span>정답: 화난 얼굴</span><span class="cnt" id="cnt1"></span></div><div class="thumbs" id="th1"></div></div>
+        </div>
+        <div class="legend"><span><i style="border:2px dashed var(--warn)"></i>정답이 잘못 붙은 그림</span><span><i style="border:2px solid var(--accent)"></i>내가 그려서 추가한 그림</span></div>
+      </section>
+
+      <section class="card" aria-labelledby="s2">
+        <div class="step-h"><span class="num">2</span><div><h2 id="s2">데이터 학습</h2></div></div>
+        <div class="row">
+          <button type="button" class="btn" id="train">학습 시작</button>
+          <span class="status" id="status">아직 학습 전</span>
+        </div>
+        <div class="memory">
+          <div class="mem"><canvas id="m0" width="168" height="168" aria-label="AI가 기억한 웃는 얼굴"></canvas><b style="color:var(--c0)">AI가 기억한 웃는 얼굴</b><span>본 그림들을 겹쳐 놓은 평균 모습</span></div>
+          <div class="mem"><canvas id="m1" width="168" height="168" aria-label="AI가 기억한 화난 얼굴"></canvas><b style="color:var(--c1)">AI가 기억한 화난 얼굴</b><span>본 그림들을 겹쳐 놓은 평균 모습</span></div>
+          <div class="mem"><canvas id="md" width="168" height="168" aria-label="AI가 찾은 차이점"></canvas><b>AI가 찾은 판단 기준</b><span>선이 <span style="color:var(--c0)">초록</span> 자리에 있으면 웃음, <span style="color:var(--c1)">빨강</span> 자리에 있으면 화남 쪽으로 판단</span></div>
+        </div>
+        <div class="metrics">
+          <div class="metric"><span class="k">본 그림</span><span class="v" id="m-seen">0장</span></div>
+          <div class="metric"><span class="k">학습한 그림 정답률</span><span class="v" id="m-train">–</span></div>
+          <div class="metric"><span class="k">처음 보는 그림 정답률</span><span class="v" id="m-test">–</span></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card sticky" aria-labelledby="s3">
+      <div class="step-h"><span class="num">3</span><div><h2 id="s3">직접 그려서 테스트</h2></div></div>
+      <div class="pad-wrap"><canvas id="pad" aria-label="그림판: 마우스나 손가락으로 얼굴을 그리세요"></canvas><div class="pad-empty" id="pad-empty">여기에 얼굴을 그려 보세요<br>동그란 얼굴, 눈, 입, 눈썹</div></div>
+      <div class="row" style="justify-content:center">
+        <button type="button" class="btn ghost" id="clear">지우기</button>
+        <button type="button" class="btn ghost" id="undo">한 획 취소</button>
+        <button type="button" class="btn ghost" id="sample">예시 그림 불러오기</button>
+      </div>
+      <div class="predict-out" id="pred" aria-live="polite"></div>
+      <div class="row" style="justify-content:center">
+        <span class="hint">이 그림을 학습 데이터에 추가:</span>
+        <button type="button" class="btn c0" id="add0" style="padding:7px 14px;font-size:13.5px">웃는 얼굴로</button>
+        <button type="button" class="btn c1" id="add1" style="padding:7px 14px;font-size:13.5px">화난 얼굴로</button>
+      </div>
+    </section>
+  </div>
+
+  <section class="card log" aria-labelledby="logh">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div class="step-h"><span class="num">4</span><h2 id="logh">학습 결과</h2></div>
+      <div class="insight" id="insight"></div>
+    </div>
+    <div style="min-width:0">
+      <div class="hint" style="margin-bottom:6px">실험 기록 (최근 순, 처음 보는 그림 60장으로 시험)</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>#</th><th>종류별 그림</th><th>잘못된 정답</th><th>편향</th><th>내 그림</th><th>처음 보는 그림 정답률</th></tr></thead>
+        <tbody id="log-body"><tr><td colspan="6" class="empty">아직 실험 기록이 없어요.</td></tr></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:14px" aria-labelledby="ch">
+    <div class="sec-title"><h2 id="ch">오늘의 핵심 개념</h2><p>실험에서 본 장면과 연결해 보세요</p></div>
+    <div class="concepts">
+      <div class="concept"><h3>학습 데이터 = 사례들의 집합</h3><p>특징(얼굴 그림)과 정답(웃음/화남)을 짝지은 사례를 모은 것이에요. 그림 한 장이 사례 하나예요.</p></div>
+      <div class="concept"><h3>학습 데이터 역할: 판단의 기준</h3><p>학습 데이터는 AI가 판단 기준을 만드는 기초 자료예요. AI는 많은 그림에서 반복되는 모습(패턴)을 찾아, 입꼬리 방향이나 눈썹 모양으로 표정을 판단해요.</p></div>
+      <div class="concept"><h3>양과 질이 성능을 결정</h3><p>그림이 적거나 정답이 틀리면 AI가 기억한 모습이 흐릿해지고, 처음 보는 그림을 잘 맞히지 못해요.</p></div>
+      <div class="concept"><h3>데이터의 편향 = AI의 편향</h3><p>안경 쓴 얼굴을 한 번도 못 본 AI는 안경 쓴 선생님을 엉뚱하게 판단해요. 공정성과 신뢰성에 직접 영향을 줘요.</p></div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const pct = v => Math.round(v * 100) + '%';
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function rgb(hex){ const h = hex.replace('#',''); const v = h.length === 3 ? h.split('').map(c => c + c).join('') : h; return [0,2,4].map(i => parseInt(v.substr(i,2),16)); }
+const NAMES = ['웃는 얼굴', '화난 얼굴'];
+const G = 24, D = G * G;
+
+/* ---------- face generator (alpha masks on 160px canvas) ---------- */
+function makeFace(r, cls, glasses){
+  const c = document.createElement('canvas'); c.width = c.height = 160;
+  const g = c.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#000'; g.fillStyle = '#000';
+  const j = a => (r() * 2 - 1) * a;
+  g.scale(.8, .8); g.translate(100 + j(8), 100 + j(8)); g.rotate(j(.12));
+  const s = .8 + r() * .2; g.scale(s * (1 + j(.07)), s);
+  g.lineWidth = 6.5 + r() * 2.5;
+  // face outline
+  g.beginPath();
+  if (r() < .72){ const rx = 68 + j(5), ry = 75 + j(6); for (let i = 0; i <= 48; i++){ const t = i / 48 * Math.PI * 2, n = 1 + j(.012); const x = Math.cos(t) * rx * n, y = Math.sin(t) * ry * n; i ? g.lineTo(x, y) : g.moveTo(x, y); } }
+  else { g.roundRect(-66, -74, 132, 148, 34 + j(8)); }
+  g.stroke();
+  // eyes
+  const ex = 24 + j(4), ey = -14 + j(4), et = Math.floor(r() * 3);
+  for (const sx of [-1, 1]){ const x = sx * ex;
+    if (et === 0){ g.beginPath(); g.arc(x, ey, 5.5 + r() * 2, 0, 7); g.fill(); }
+    else if (et === 1){ g.beginPath(); g.moveTo(x, ey - 7); g.lineTo(x, ey + 7); g.stroke(); }
+    else { g.beginPath(); g.arc(x, ey, 7, 0, 7); g.stroke(); }
+  }
+  if (glasses){
+    const gw = 17 + j(2), top = ey - 17 + j(2);
+    for (const sx of [-1, 1]){ g.beginPath(); g.roundRect(sx * ex - gw, top, gw * 2, 30, 8); g.stroke(); }
+    const lw = g.lineWidth; g.lineWidth = lw * 1.7;
+    for (const sx of [-1, 1]){ g.beginPath(); g.moveTo(sx * ex - gw, top); g.lineTo(sx * ex + gw, top); g.stroke(); }
+    g.lineWidth = lw;
+    g.beginPath(); g.moveTo(-ex + gw, top + 6); g.lineTo(ex - gw, top + 6);
+    g.moveTo(-ex - gw, top + 4); g.lineTo(-60, top - 2); g.moveTo(ex + gw, top + 4); g.lineTo(60, top - 2); g.stroke();
+  }
+  const my = 30 + j(4), mw = 26 + j(6);
+  if (cls === 0){
+    if (r() < .25){ for (const sx of [-1, 1]){ g.beginPath(); g.moveTo(sx * (ex - 12), ey - 21); g.quadraticCurveTo(sx * ex, ey - 30, sx * (ex + 12), ey - 21); g.stroke(); } }
+    const d = 18 + j(6);
+    g.beginPath(); g.moveTo(-mw, my - 6);
+    if (r() < .6) g.quadraticCurveTo(0, my - 6 + d * 2, mw, my - 6);
+    else { g.lineTo(mw, my - 6); g.quadraticCurveTo(0, my - 6 + d * 2.2, -mw, my - 6); g.closePath(); }
+    g.stroke();
+  } else {
+    if (r() < .9){ const tilt = 9 + j(3); for (const sx of [-1, 1]){ g.beginPath(); g.moveTo(sx * (ex + 13), ey - 20 - tilt); g.lineTo(sx * (ex - 11), ey - 18); g.stroke(); } }
+    const d = 14 + j(5);
+    g.beginPath(); g.moveTo(-mw, my + 14); g.quadraticCurveTo(0, my + 14 - d * 2, mw, my + 14); g.stroke();
+  }
+  return c;
+}
+
+/* ---------- picture → numbers (24×24, size-normalised, blurred, unit length) ---------- */
+const mid = document.createElement('canvas'); mid.width = mid.height = 96;
+const sm = document.createElement('canvas'); sm.width = sm.height = G;
+const midG = mid.getContext('2d', { willReadFrequently: true }), smG = sm.getContext('2d', { willReadFrequently: true });
+function toVec(src){
+  const w = src.width, h = src.height, d = src.getContext('2d').getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, sc = 80 / Math.max(bw, bh);
+  midG.clearRect(0, 0, 96, 96); midG.imageSmoothingEnabled = true; midG.imageSmoothingQuality = 'high';
+  midG.drawImage(src, x0, y0, bw, bh, 48 - bw * sc / 2, 48 - bh * sc / 2, bw * sc, bh * sc);
+  smG.clearRect(0, 0, G, G); smG.imageSmoothingEnabled = true; smG.imageSmoothingQuality = 'high';
+  smG.drawImage(mid, 0, 0, G, G);
+  const a = smG.getImageData(0, 0, G, G).data, raw = new Float32Array(D), v = new Float32Array(D);
+  for (let i = 0; i < D; i++) raw[i] = a[i * 4 + 3] / 255;
+  const K = [1, 2, 1];
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++){
+    let s = 0, wsum = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){ const yy = y + dy, xx = x + dx; if (yy < 0 || yy >= G || xx < 0 || xx >= G) continue; const wt = K[dy + 1] * K[dx + 1]; s += raw[yy * G + xx] * wt; wsum += wt; }
+    v[y * G + x] = s / wsum;
+  }
+  return unit(v);
+}
+function unit(v){ let n = 0; for (const x of v) n += x * x; n = Math.sqrt(n) || 1; const o = new Float32Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i] / n; return o; }
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+
+/* ---------- fixed example data ---------- */
+const POOL = 40, TESTN = 30;
+const pool = [[], []], test = [];
+for (const cls of [0, 1]){
+  for (let i = 0; i < POOL; i++){ const r = rng(500 + cls * 1000 + i), glasses = i % 3 === 1; const cv = makeFace(r, cls, glasses); pool[cls].push({ cv, vec: toVec(cv), cls, glasses, flipR: rng(9000 + cls * 100 + i)() }); }
+  for (let i = 0; i < TESTN; i++){ const r = rng(77000 + cls * 1000 + i), glasses = i % 2 === 0; const cv = makeFace(r, cls, glasses); test.push({ cv, vec: toVec(cv), cls, glasses }); }
+}
+
+const st = { n:12, noise:0, bias:false, user:[], model:null, stale:false, training:false, token:0, seen:0, last:null, log:[], strokes:[], bgImg:null };
+
+function trainingSet(){
+  const out = [];
+  for (const cls of [0, 1]){
+    pool[cls].filter(p => !st.bias || !p.glasses).slice(0, st.n).forEach(p => {
+      const wrong = p.flipR < st.noise / 100;
+      out.push({ cv:p.cv, vec:p.vec, cls: wrong ? 1 - cls : cls, wrong, glasses:p.glasses, user:false });
+    });
+  }
+  return out.concat(st.user.map(u => ({ ...u, wrong:false, user:true })));
+}
+
+/* ---------- classifier: average picture per class, compare similarity ---------- */
+const S = 8, sig = z => 1 / (1 + Math.exp(-z));
+// p = chance of 화난 얼굴. Before the final model exists, fall back to "which average is closer".
+function pAngry(m, v){
+  if (m.w){ let z = m.b; for (let i = 0; i < D; i++) z += m.w[i] * v[i] * S; return sig(z); }
+  return sig(40 * (dot(v, m.u[1]) - dot(v, m.u[0])));
+}
+function predict(m, v){ return pAngry(m, v) > .5 ? 1 : 0; }
+function fitLogistic(data){
+  const w = new Float32Array(D), g = new Float32Array(D); let b = 0;
+  const EP = 300, LR = .5, L2 = .01, n = data.length;
+  for (let e = 0; e < EP; e++){
+    g.fill(0); let gb = 0;
+    for (const d of data){
+      let z = b; for (let i = 0; i < D; i++) z += w[i] * d.vec[i] * S;
+      const err = sig(z) - d.cls; for (let i = 0; i < D; i++) g[i] += err * d.vec[i] * S; gb += err;
+    }
+    for (let i = 0; i < D; i++) w[i] -= LR * (g[i] / n + L2 * w[i]);
+    b -= LR * gb / n;
+  }
+  return { w, b };
+}
+function acc(m, arr){ if (!arr.length) return NaN; return arr.filter(p => predict(m, p.vec) === p.cls).length / arr.length; }
+
+/* ---------- drawing helpers ---------- */
+function paintMask(target, mask, color){
+  const g = target.getContext('2d'); g.clearRect(0, 0, target.width, target.height);
+  g.globalCompositeOperation = 'source-over'; g.drawImage(mask, 0, 0, target.width, target.height);
+  g.globalCompositeOperation = 'source-in'; g.fillStyle = color; g.fillRect(0, 0, target.width, target.height);
+  g.globalCompositeOperation = 'source-over';
+}
+const tiny = document.createElement('canvas'); tiny.width = tiny.height = G;
+function paintVec(target, v, color, signed){
+  const tg = tiny.getContext('2d'), img = tg.createImageData(G, G);
+  let mx = 1e-9; for (const x of v) mx = Math.max(mx, Math.abs(x));
+  const c0 = rgb(css('--c0')), c1 = rgb(css('--c1')), cc = color ? rgb(color) : null;
+  for (let i = 0; i < D; i++){
+    const val = v[i] / mx, col = signed ? (val >= 0 ? c0 : c1) : cc;
+    img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2];
+    img.data[i * 4 + 3] = Math.round(Math.min(1, signed ? Math.sqrt(Math.abs(val)) * .95 : Math.abs(val)) * 255);
+  }
+  tg.putImageData(img, 0, 0);
+  const g = target.getContext('2d'); g.clearRect(0, 0, target.width, target.height);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(tiny, 0, 0, target.width, target.height);
+}
+function emptyMem(target, text){
+  const g = target.getContext('2d'); g.clearRect(0, 0, target.width, target.height);
+  g.fillStyle = css('--muted'); g.font = `13px ${css('--font-body')}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, target.width / 2, target.height / 2);
+}
+
+/* ---------- render: data ---------- */
+let thumbEls = [];
+function renderData(){
+  const data = trainingSet(), ink = css('--ink');
+  $('#n-val').textContent = st.n + '장'; $('#noise-val').textContent = st.noise + '%';
+  thumbEls = [];
+  for (const cls of [0, 1]){
+    const box = $('#th' + cls); box.innerHTML = '';
+    const items = data.filter(d => d.cls === cls);
+    $('#cnt' + cls).textContent = items.length + '장';
+    items.forEach(d => {
+      const el = document.createElement('div'); el.className = 'thumb' + (d.wrong ? ' wrong' : '') + (d.user ? ' user' : '');
+      el.title = (d.wrong ? '정답이 잘못 붙은 그림 (원래는 ' + NAMES[1 - cls] + ')' : NAMES[cls]) + (d.glasses ? ' · 안경' : '');
+      const c = document.createElement('canvas'); c.width = c.height = 64; paintMask(c, d.cv, ink);
+      el.appendChild(c); box.appendChild(el); thumbEls.push({ el, d });
+    });
+    if (!items.length) box.innerHTML = '<span class="hint">그림이 없어요</span>';
+  }
+}
+
+/* ---------- render: training ---------- */
+function renderTrain(){
+  const m = st.model, b = $('#train'), s = $('#status');
+  b.disabled = st.training; b.textContent = st.training ? '학습 중…' : (m ? '다시 학습' : '학습 시작');
+  if (st.training){ s.className = 'status run'; s.textContent = '그림을 보는 중'; }
+  else if (!m){ s.className = 'status'; s.textContent = '아직 학습 전'; }
+  else if (st.stale){ s.className = 'status stale'; s.textContent = '데이터가 바뀜 · 다시 학습 필요'; }
+  else { s.className = 'status ok'; s.textContent = '학습 완료'; }
+  $('#m-seen').textContent = st.seen + '장';
+  $('#m-train').textContent = st.last ? pct(st.last.trainAcc) : '–';
+  $('#m-test').textContent = st.last && !st.training ? pct(st.last.testAcc) : '–';
+  drawMemory();
+}
+function drawMemory(){
+  const m = st.model;
+  if (!m){ emptyMem($('#m0'), '학습 전'); emptyMem($('#m1'), '학습 전'); emptyMem($('#md'), '학습 전'); return; }
+  m.cnt[0] ? paintVec($('#m0'), m.sum[0], css('--c0')) : emptyMem($('#m0'), '아직 못 봄');
+  m.cnt[1] ? paintVec($('#m1'), m.sum[1], css('--c1')) : emptyMem($('#m1'), '아직 못 봄');
+  if (m.cnt[0] && m.cnt[1]){ const dv = new Float32Array(D); for (let i = 0; i < D; i++) dv[i] = m.w ? -m.w[i] : m.u[0][i] - m.u[1][i]; paintVec($('#md'), dv, null, true); }
+  else emptyMem($('#md'), '두 종류를 다 봐야 해요');
+}
+
+/* ---------- training animation ---------- */
+function train(){
+  const data = trainingSet();
+  const has = [0, 1].map(c => data.some(d => d.cls === c));
+  if (!has[0] || !has[1]){ $('#status').className = 'status stale'; $('#status').textContent = '웃는 얼굴과 화난 얼굴 그림이 모두 있어야 해요'; return; }
+  renderData();
+  // interleave classes so both memories grow together
+  const a = thumbEls.filter(t => t.d.cls === 0), b = thumbEls.filter(t => t.d.cls === 1), order = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++){ if (a[i]) order.push(a[i]); if (b[i]) order.push(b[i]); }
+  const m = { sum:[new Float32Array(D), new Float32Array(D)], cnt:[0, 0], u:[new Float32Array(D), new Float32Array(D)] };
+  st.model = m; st.stale = false; st.training = true; st.seen = 0; st.last = null;
+  const tok = ++st.token, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DUR = Math.min(2600, 120 + order.length * 70), t0 = performance.now();
+  let prevEl = null;
+  const schedule = () => { let done = false; const go = () => { if (!done){ done = true; step(); } }; requestAnimationFrame(go); setTimeout(go, 120); };
+  const step = () => {
+    if (tok !== st.token) return;
+    const target = reduce ? order.length : Math.min(order.length, Math.max(st.seen + 1, Math.ceil((performance.now() - t0) / DUR * order.length)));
+    while (st.seen < target){
+      const t = order[st.seen++], c = t.d.cls;
+      for (let i = 0; i < D; i++) m.sum[c][i] += t.d.vec[i];
+      m.cnt[c]++; m.u[c] = unit(m.sum[c]);
+      if (prevEl) prevEl.classList.remove('on'); t.el.classList.add('on'); prevEl = t.el;
+    }
+    renderTrain(); renderPredict();
+    if (st.seen >= order.length){ setTimeout(() => prevEl && prevEl.classList.remove('on'), 250); finish(data); return; }
+    schedule();
+  };
+  renderTrain(); schedule();
+}
+function finish(data){
+  const m = st.model; st.training = false;
+  const fit = fitLogistic(data); m.w = fit.w; m.b = fit.b;
+  const r = {
+    id: st.log.length + 1, n: st.n, noise: st.noise, bias: st.bias, user: st.user.length,
+    trainAcc: acc(m, data), testAcc: acc(m, test),
+    gOn: acc(m, test.filter(p => p.glasses)), gOff: acc(m, test.filter(p => !p.glasses)),
+    perCls: [acc(m, test.filter(p => p.cls === 0)), acc(m, test.filter(p => p.cls === 1))]
+  };
+  const prev = st.log[0] || null;
+  st.last = r; st.log.unshift(r);
+  renderTrain(); renderPredict(); renderLog(); renderInsight(r, prev);
+}
+
+/* ---------- results ---------- */
+function renderLog(){
+  $('#log-body').innerHTML = st.log.slice(0, 12).map(r => `<tr><td class="n">${r.id}</td><td class="mono">${r.n}장</td><td class="mono">${r.noise}%</td><td>${r.bias ? '<span style="color:var(--warn)">안경 없음만</span>' : '–'}</td><td class="mono">${r.user}장</td><td class="mono"><b>${pct(r.testAcc)}</b></td></tr>`).join('');
+}
+function renderInsight(r, prev){
+  let msg;
+  if (r.bias){
+    msg = `안경 쓴 얼굴을 한 번도 못 본 AI예요. 안경 없는 얼굴은 <b class="mono">${pct(r.gOff)}</b> 맞혔지만 안경 쓴 얼굴은 <b class="mono">${pct(r.gOn)}</b>만 맞혔어요. 안경테를 찡그린 눈썹으로 착각하기 쉽거든요. <mark>데이터의 편향이 그대로 AI의 편향</mark>이 된 거예요. 예시 그림을 불러와 안경 쓴 얼굴로 시험해 보세요.`;
+  } else if (r.noise >= 20){
+    msg = `정답의 ${r.noise}%가 잘못 붙어 있어요. 화난 얼굴을 웃는 얼굴이라고 배우면 AI가 기억한 두 얼굴이 서로 비슷해지고 <mark>차이점이 흐릿해져요</mark>. 2단계의 평균 그림을 좋은 데이터일 때와 비교해 보세요.`;
+  } else if (r.n <= 3 && !r.user){
+    msg = `종류별로 ${r.n}장만 보고 배웠어요. 그 몇 장과 생김새가 다른 그림이 나오면 헷갈려요. <mark>데이터 양을 늘려</mark> 다시 학습하면 처음 보는 그림도 더 잘 맞혀요.`;
+  } else if (r.testAcc >= .9){
+    msg = `충분하고 정확하며 다양한 그림으로 배워서 <mark>처음 보는 그림도 안정적으로</mark> 맞혀요. 이번엔 데이터를 일부러 나쁘게 바꿔 보세요.`;
+  } else {
+    msg = `처음 보는 그림 ${test.length}장 중 ${Math.round(r.testAcc * test.length)}장을 맞혔어요. 데이터의 양, 질, 편향을 바꾸며 정답률이 어떻게 달라지는지 비교해 보세요.`;
+  }
+  let diff = '';
+  if (prev){ const d = Math.round((r.testAcc - prev.testAcc) * 100); diff = `<span class="hint">직전 실험(#${prev.id})보다 ${d === 0 ? '변화 없음' : (d > 0 ? d + '%p 올랐어요' : -d + '%p 떨어졌어요')}</span>`; }
+  $('#insight').innerHTML = `<span class="hint">#${r.id} · 처음 보는 그림 ${test.length}장 정답률</span><span class="big">${pct(r.testAcc)}</span>${diff}<p style="margin-top:8px">${msg}</p>
+    <div class="groups"><div class="metric"><span class="k">안경 안 쓴 얼굴</span><span class="v">${pct(r.gOff)}</span></div><div class="metric"><span class="k">안경 쓴 얼굴</span><span class="v">${pct(r.gOn)}</span></div></div>`;
+}
+
+/* ---------- sketch pad ---------- */
+const pad = $('#pad'); let padCtx = pad.getContext('2d', { willReadFrequently: true }), cur = null;
+function sizePad(){
+  const w = pad.clientWidth, dpr = window.devicePixelRatio || 1;
+  pad.width = Math.round(w * dpr); pad.height = Math.round(w * dpr);
+  redrawPad();
+}
+function redrawPad(){
+  const W = pad.width, sc = W / 300;
+  padCtx.setTransform(1, 0, 0, 1, 0, 0); padCtx.clearRect(0, 0, W, W);
+  if (st.bgImg) paintOn(st.bgImg);
+  padCtx.setTransform(sc, 0, 0, sc, 0, 0);
+  padCtx.strokeStyle = css('--ink'); padCtx.lineWidth = 9; padCtx.lineCap = 'round'; padCtx.lineJoin = 'round';
+  for (const s of st.strokes){ padCtx.beginPath(); s.forEach((p, i) => i ? padCtx.lineTo(p[0], p[1]) : padCtx.moveTo(p[0], p[1])); if (s.length === 1) padCtx.lineTo(s[0][0] + .1, s[0][1]); padCtx.stroke(); }
+  padCtx.setTransform(1, 0, 0, 1, 0, 0);
+  $('#pad-empty').hidden = !!(st.strokes.length || st.bgImg);
+}
+function paintOn(mask){
+  const W = pad.width, tmp = document.createElement('canvas'); tmp.width = tmp.height = W;
+  paintMask(tmp, mask, css('--ink')); padCtx.drawImage(tmp, 0, 0);
+}
+function padPoint(e){ const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 300, (e.clientY - r.top) / r.height * 300]; }
+pad.addEventListener('pointerdown', e => { e.preventDefault(); pad.setPointerCapture(e.pointerId); cur = [padPoint(e)]; st.strokes.push(cur); redrawPad(); });
+pad.addEventListener('pointermove', e => { if (!cur) return; cur.push(padPoint(e)); redrawPad(); });
+const endStroke = () => { if (!cur) return; cur = null; renderPredict(); };
+pad.addEventListener('pointerup', endStroke); pad.addEventListener('pointercancel', endStroke);
+
+function padVec(){ if (!st.strokes.length && !st.bgImg) return null; return toVec(pad); }
+function padMask(){ const c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').drawImage(pad, 0, 0, 160, 160); return c; }
+
+function renderPredict(){
+  const out = $('#pred'), m = st.model, v = padVec();
+  $('#add0').disabled = $('#add1').disabled = !v;
+  if (!v){ out.innerHTML = '<span class="hint">그림판에 얼굴을 그리거나 <b>예시 그림 불러오기</b>를 눌러 보세요.</span>'; return; }
+  if (!m || !m.cnt[0] || !m.cnt[1]){ out.innerHTML = '<span class="hint">AI가 아직 학습하지 않았어요. 2단계에서 <b>학습 시작</b>을 눌러 주세요.</span>'; return; }
+  const pa = pAngry(m, v), s = [1 - pa, pa], k = pa > .5 ? 1 : 0, gap = Math.abs(pa - .5);
+  const sure = gap < .1 ? '아주 헷갈리지만 ' : (gap < .25 ? '조금 헷갈리지만 ' : '');
+  const row = c => `<span style="color:var(--c${c});font-weight:700">${NAMES[c]}</span><span class="bar"><i style="width:${s[c] * 100}%;background:var(--c${c})"></i></span><span class="mono">${pct(s[c])}</span>`;
+  out.innerHTML = `<span class="hint">AI의 판단${st.training ? ' (학습 중이라 바뀔 수 있어요)' : ''}</span>
+    <span class="verdict" style="color:var(--c${k})">${sure}‘${NAMES[k]}’ 같아요</span>
+    <span class="hint">AI가 생각하는 가능성</span>
+    <div class="sim">${row(0)}${row(1)}</div>
+    ${st.stale ? '<span class="hint" style="color:var(--warn)">이전 데이터로 배운 판단이에요. 다시 학습하면 달라질 수 있어요.</span>' : ''}`;
+}
+
+/* ---------- events ---------- */
+function dataChanged(){
+  if (st.training){ st.token++; st.training = false; thumbEls.forEach(t => t.el.classList.remove('on')); }
+  if (st.model) st.stale = true;
+  renderData(); renderTrain(); renderPredict();
+}
+$('#n').addEventListener('input', e => { st.n = +e.target.value; dataChanged(); });
+$('#noise').addEventListener('input', e => { st.noise = +e.target.value; dataChanged(); });
+$('#bias').addEventListener('change', e => { st.bias = e.target.checked; dataChanged(); });
+$('#train').addEventListener('click', train);
+$('#clear').addEventListener('click', () => { st.strokes = []; st.bgImg = null; redrawPad(); renderPredict(); });
+$('#undo').addEventListener('click', () => { if (st.strokes.length) st.strokes.pop(); else st.bgImg = null; redrawPad(); renderPredict(); });
+let sampleI = 0;
+$('#sample').addEventListener('click', () => {
+  const order = [0, 31, 1, 30, 2, 33, 3, 32]; // alternate classes, glasses on and off
+  const t = test[order[sampleI % order.length] + Math.floor(sampleI / order.length) * 4 % 26]; sampleI++;
+  st.strokes = []; st.bgImg = t.cv; redrawPad(); renderPredict();
+});
+function addUser(cls){
+  const v = padVec(); if (!v) return;
+  st.user.push({ cv: padMask(), vec: v, cls, glasses:false });
+  st.strokes = []; st.bgImg = null; redrawPad();
+  dataChanged();
+}
+$('#add0').addEventListener('click', () => addUser(0));
+$('#add1').addEventListener('click', () => addUser(1));
+
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => {
+  const P = { good:{n:40,noise:0,bias:false}, few:{n:1,noise:0,bias:false}, noisy:{n:40,noise:40,bias:false}, biased:{n:40,noise:0,bias:true} }[b.dataset.preset];
+  st.n = P.n; st.noise = P.noise; st.bias = P.bias;
+  $('#n').value = P.n; $('#noise').value = P.noise; $('#bias').checked = P.bias;
+  if (st.training){ st.token++; st.training = false; }
+  renderData(); train();
+  if (window.innerWidth < 960) $('#s2').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}));
+
+function rethemed(){ renderData(); drawMemory(); redrawPad(); }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rethemed);
+new MutationObserver(rethemed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+new ResizeObserver(sizePad).observe(pad);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawMemory);
+
+renderData(); renderTrain(); sizePad(); renderPredict();
+window.__lab = { st, test, pool, acc };
+})();
+</script>
